@@ -48,6 +48,9 @@ To remove it: `sudo ./uninstall.sh`
   logs and AWDL's traffic counters, writes a small state file, and sends nothing anywhere.
 - It needs TwinDesk's **Multi-device** mode, whose log says when the pointer crosses.
 - It relies on lines in TwinDesk's and macOS's logs. An update to either can stop it from noticing.
+- Opening AirDrop on the driven Mac also wakes AWDL on other Macs nearby, the one you drive from included, and
+  this doesn't touch that one. On mine it was still on 17 minutes after AirDrop was closed, and the round trip
+  stayed at 20 to 35 ms instead of 10 to 13.
 - An AirDrop window left open for more than 30 minutes no longer keeps AWDL on.
 - The menu bar button only works for the user who installed it.
 - Made and tried on macOS 27.3. `./test.sh` checks the logic with a fake `ifconfig`.
@@ -63,6 +66,9 @@ TwinDesk로 다른 컴퓨터에서 이 Mac을 조작하는 동안에만 AWDL을 
 - 커서가 넘어올 때 이미 파일을 주고받는 중이면, 끝날 때까지 끄지 않습니다.
 - 다른 기기에서 이 Mac**으로** 보낼 때는 이 Mac이 알아챌 수 없습니다. 메뉴 막대 아이콘에서
   «5분 동안 AWDL 켜 두기»를 먼저 누르세요.
+
+조작받는 Mac에서 AirDrop을 열면 조작하는 Mac의 AWDL도 함께 켜지는데, 이 프로그램은 그쪽을 끄지 않습니다.
+제 Mac에서는 AirDrop을 닫고 17분이 지나도 켜져 있었고, 그동안 지연이 10~13ms에서 20~35ms로 늘었습니다.
 
 설치와 제거는 위 명령과 같습니다. AWDL을 끄려면 관리자 권한이 필요해 도우미가 root로 실행됩니다.
 TwinDesk의 Multi-device 모드에서만 작동하며, TwinDesk나 macOS의 기록 형식이 바뀌면 멈출 수 있습니다.

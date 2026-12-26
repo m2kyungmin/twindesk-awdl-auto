@@ -21,7 +21,12 @@ final class Banner {
     if #available(macOS 26.0, *) {
       let glass = NSGlassEffectView(frame: frame)
       glass.cornerRadius = 26
-      glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(0.8) // readable over anything
+      content.wantsLayer = true // over the glass and under the words: readable whatever is behind
+      content.layer?.cornerRadius = 26
+      content.layer?.cornerCurve = .continuous
+      NSApp.effectiveAppearance.performAsCurrentDrawingAppearance {
+        content.layer?.backgroundColor = NSColor.windowBackgroundColor.withAlphaComponent(0.75).cgColor
+      }
       glass.contentView = content
       return glass
     }

@@ -16,34 +16,38 @@ final class Banner {
   func show(_ title: String, _ text: String) {
     hide?.cancel()
     panel?.orderOut(nil)
+    let icon = NSImageView(image: NSImage(systemSymbolName: "antenna.radiowaves.left.and.right", accessibilityDescription: nil) ?? NSImage())
+    icon.symbolConfiguration = .init(pointSize: 34, weight: .semibold)
+    icon.contentTintColor = .black
     let head = NSTextField(labelWithString: title)
-    head.font = .systemFont(ofSize: 15, weight: .semibold)
+    head.font = .systemFont(ofSize: 22, weight: .bold)
+    head.textColor = .black
     let body = NSTextField(wrappingLabelWithString: text)
-    body.font = .systemFont(ofSize: 13)
-    body.textColor = .secondaryLabelColor
-    body.preferredMaxLayoutWidth = 340
-    let stack = NSStackView(views: [head, body])
-    stack.orientation = .vertical
-    stack.alignment = .leading
-    stack.spacing = 4
-    stack.edgeInsets = NSEdgeInsets(top: 14, left: 18, bottom: 14, right: 18)
+    body.font = .systemFont(ofSize: 15, weight: .medium)
+    body.textColor = NSColor.black.withAlphaComponent(0.8)
+    body.preferredMaxLayoutWidth = 420
+    let words = NSStackView(views: [head, body])
+    words.orientation = .vertical
+    words.alignment = .leading
+    words.spacing = 6
+    let stack = NSStackView(views: [icon, words])
+    stack.spacing = 18
     stack.translatesAutoresizingMaskIntoConstraints = false
-    let back = NSVisualEffectView()
-    back.material = .hudWindow
-    back.state = .active
+    let back = NSView()
     back.wantsLayer = true
-    back.layer?.cornerRadius = 14
+    back.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0.8, blue: 0.1, alpha: 1).cgColor // the same in light and dark
+    back.layer?.cornerRadius = 20
     back.layer?.masksToBounds = true
     back.addSubview(stack)
     NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: back.topAnchor), stack.bottomAnchor.constraint(equalTo: back.bottomAnchor),
-      stack.leadingAnchor.constraint(equalTo: back.leadingAnchor), stack.trailingAnchor.constraint(equalTo: back.trailingAnchor),
+      stack.topAnchor.constraint(equalTo: back.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: back.bottomAnchor, constant: -20),
+      stack.leadingAnchor.constraint(equalTo: back.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: back.trailingAnchor, constant: -26),
     ])
-    let size = stack.fittingSize
+    let size = back.fittingSize
     let mouse = NSEvent.mouseLocation
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
     let area = screen.visibleFrame
-    let p = NSPanel(contentRect: NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 24, width: size.width, height: size.height),
+    let p = NSPanel(contentRect: NSRect(x: area.midX - size.width / 2, y: area.maxY - area.height * 0.2 - size.height, width: size.width, height: size.height),
                     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     p.isOpaque = false
     p.backgroundColor = .clear
@@ -53,13 +57,15 @@ final class Banner {
     p.isReleasedWhenClosed = false
     p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
     p.contentView = back
+    p.alphaValue = 0
     p.orderFrontRegardless()
+    NSAnimationContext.runAnimationGroup { $0.duration = 0.25; p.animator().alphaValue = 1 }
     panel = p
     NSAccessibility.post(element: p, notification: .announcementRequested,
                          userInfo: [.announcement: "\(title). \(text)", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
     let work = DispatchWorkItem { [weak self] in self?.panel?.orderOut(nil); self?.panel = nil }
     hide = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + 6, execute: work)
+    DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
   }
 }
 

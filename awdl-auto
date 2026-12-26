@@ -1,0 +1,97 @@
+#!/bin/bash
+# Turns AWDL off while another computer drives this Mac with TwinDesk, and back on when it's needed.
+# Runs as root (launchd). Usage: awdl-auto <TwinDesk.log> <keep-on file> [delay seconds, default 60]
+#
+#   off      TwinDesk's log says "[kvm] ... -> driven", nobody uses AirDrop and nothing is moving on awdl0
+#   on again DELAY seconds after the pointer went home, or at once when AirDrop is opened or the menu
+#            bar app asks (it touches the keep-on file: only its modification time is read)
+LOG="$1"; KEEP="$2"; DELAY="${3:-60}"
+IFCONFIG="${IFCONFIG:-/sbin/ifconfig}"; APP="${APP:-TwinDesk}"; TICK="${TICK:-5}"
+STATE="${STATE:-/var/run/awdl-auto.state}"; KEEP_FOR="${KEEP_FOR:-300}"; BUSY="${BUSY:-50000}"
+AIRDROP_MAX="${AIRDROP_MAX:-1800}"
+off=0; driven=0; homeat=0; airdrop=0; airdropat=0; hold=0; srcpid=; last=; bytes=; busy=0
+
+say() { echo "$(date '+%F %T') $*"; }
+now() { date +%s; }
+is_up() { "$IFCONFIG" awdl0 2>/dev/null | head -1 | grep -q '[<,]UP[,>]'; }
+count() { # bytes in and out on awdl0 so far
+  if [ -n "$TRAFFIC" ]; then cat "$TRAFFIC"; else /usr/sbin/netstat -I awdl0 -b | awk 'NR==2{print $(NF-4)+$(NF-1)}'; fi
+}
+status() { # for the menu bar app: "<on|off> <why>"
+  [ "$1" = "$last" ] && return
+  last="$1"; echo "$1" > "$STATE.new" && chmod 644 "$STATE.new" && mv -f "$STATE.new" "$STATE"
+}
+finish() {
+  trap - TERM INT HUP
+  [ -n "$srcpid" ] && kill "$srcpid" 2>/dev/null
+  if [ $off = 1 ]; then "$IFCONFIG" awdl0 up; say "on (stopping)"; fi
+  rm -f "$STATE"; exit "${1:-0}"
+}
+trap 'finish 0' TERM INT HUP
+
+line() {
+  case "$1" in
+    *"[com.apple.sharing:AirDropNW] AirDrop browse start handler called") airdrop=1; airdropat=$(now) ;;
+    *"[com.apple.sharing:AirDropNW] AirDrop browse stop handler called") [ $airdrop = 1 ] && { airdrop=0; hold=$(( $(now) + DELAY )); } ;;
+    *"[kvm] "*" -> driven"*) driven=1 ;;
+    *"[kvm] "*" -> "*) [ $driven = 1 ] && { driven=0; homeat=$(now); } ;;
+  esac
+}
+
+traffic() { # is something moving on awdl0 (an AirDrop on its way)?
+  local b; b=$(count); busy=0
+  [ -n "$bytes" ] && [ -n "$b" ] && [ $(( b - bytes )) -gt "$BUSY" ] && busy=1
+  bytes=$b
+}
+
+why() { # sets reason: why AWDL has to be on now, empty when it may be off
+  local t keep=0; t=$(now); reason=
+  [ -f "$KEEP" ] && [ ! -L "$KEEP" ] && keep=$(/usr/bin/stat -f %m "$KEEP" 2>/dev/null || echo 0)
+  if [ $driven = 1 ] && ! pgrep -x "$APP" >/dev/null; then driven=0; homeat=0; fi
+  if [ $airdrop = 1 ] && [ $(( t - airdropat )) -ge "$AIRDROP_MAX" ]; then airdrop=0; fi
+  if [ $airdrop = 1 ]; then reason=airdrop
+  elif [ $t -lt $hold ]; then reason=airdrop
+  elif [ $t -ge $keep ] && [ $t -lt $(( keep + KEEP_FOR )) ]; then reason=asked
+  elif [ $driven = 0 ] && { [ $off = 0 ] || [ $t -ge $(( homeat + DELAY )) ]; }; then reason=home
+  fi
+}
+
+update() {
+  why
+  if [ -n "$reason" ]; then
+    if [ $off = 1 ]; then "$IFCONFIG" awdl0 up && { off=0; bytes=; say "on ($reason)"; }; fi
+    if [ $driven = 1 ] || [ $reason != airdrop ]; then status "on $reason"; else status "on home"; fi
+  elif [ $off = 0 ]; then
+    bytes=$(count); sleep 1; traffic
+    if [ $busy = 1 ]; then status "on transfer"
+    elif "$IFCONFIG" awdl0 down; then off=1; say "off"; status "off driven"; fi
+  elif is_up; then "$IFCONFIG" awdl0 down && say "off (macOS had turned it on)"
+  fi
+}
+
+sources() { # TwinDesk's log and AirDrop's events as one stream; ends when either does
+  /usr/bin/tail -n 0 -F "$LOG" 2>/dev/null & local a=$!
+  if [ -n "$EVENTS" ]; then /usr/bin/tail -n 0 -F "$EVENTS" 2>/dev/null & else
+    /usr/bin/log stream --style compact --predicate 'process == "sharingd" AND eventMessage BEGINSWITH "AirDrop browse"' 2>/dev/null &
+  fi
+  local b=$!
+  trap 'kill $a $b 2>/dev/null; exit 0' TERM INT HUP
+  while kill -0 $a 2>/dev/null && kill -0 $b 2>/dev/null; do sleep 5 & wait $!; done
+  kill $a $b 2>/dev/null
+}
+
+[ -n "$LOG" ] && [ -n "$KEEP" ] || { echo "usage: awdl-auto <TwinDesk.log> <keep-on file> [delay]"; exit 2; }
+while [ ! -f "$LOG" ]; do sleep 30 & wait $!; done
+say "started, back on after ${DELAY}s"
+is_up || { "$IFCONFIG" awdl0 up; say "on (it was left off)"; }
+pgrep -x "$APP" >/dev/null && line "$(grep -a '\[kvm\] .* -> ' "$LOG" | tail -n 1)"
+
+exec 3< <(sources)
+srcpid=$!
+update
+while :; do
+  if IFS= read -r -t "$TICK" l <&3; then line "$l"
+  else kill -0 "$srcpid" 2>/dev/null || { say "lost the logs, starting again"; finish 1; }
+  fi
+  update
+done

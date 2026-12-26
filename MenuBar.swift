@@ -13,41 +13,70 @@ final class Banner {
   private var panel: NSPanel?
   private var hide: DispatchWorkItem?
 
+  /// The system's own material: Liquid Glass where there is one, the blurred one before that.
+  private static func material(_ content: NSView, _ size: NSSize) -> NSView {
+    let frame = NSRect(origin: .zero, size: size)
+    content.frame = frame
+    #if compiler(>=6.2)
+    if #available(macOS 26.0, *) {
+      let glass = NSGlassEffectView(frame: frame)
+      glass.cornerRadius = 26
+      glass.contentView = content
+      return glass
+    }
+    #endif
+    let blur = NSVisualEffectView(frame: frame)
+    blur.material = .popover
+    blur.state = .active
+    blur.wantsLayer = true
+    blur.layer?.cornerRadius = 18
+    blur.layer?.cornerCurve = .continuous
+    blur.layer?.masksToBounds = true
+    content.autoresizingMask = [.width, .height]
+    blur.addSubview(content)
+    return blur
+  }
+
   func show(_ title: String, _ text: String) {
     hide?.cancel()
     panel?.orderOut(nil)
     let icon = NSImageView(image: NSImage(systemSymbolName: "antenna.radiowaves.left.and.right", accessibilityDescription: nil) ?? NSImage())
-    icon.symbolConfiguration = .init(pointSize: 34, weight: .semibold)
-    icon.contentTintColor = .black
+    icon.symbolConfiguration = .init(pointSize: 19, weight: .medium)
+    icon.contentTintColor = .white
+    icon.translatesAutoresizingMaskIntoConstraints = false
+    let disc = NSView()
+    disc.wantsLayer = true
+    disc.layer?.backgroundColor = NSColor.systemBlue.cgColor
+    disc.layer?.cornerRadius = 22
+    disc.addSubview(icon)
     let head = NSTextField(labelWithString: title)
-    head.font = .systemFont(ofSize: 22, weight: .bold)
-    head.textColor = .black
+    head.font = .systemFont(ofSize: 15, weight: .semibold)
     let body = NSTextField(wrappingLabelWithString: text)
-    body.font = .systemFont(ofSize: 15, weight: .medium)
-    body.textColor = NSColor.black.withAlphaComponent(0.8)
-    body.preferredMaxLayoutWidth = 420
+    body.font = .systemFont(ofSize: 13)
+    body.preferredMaxLayoutWidth = 330
     let words = NSStackView(views: [head, body])
     words.orientation = .vertical
     words.alignment = .leading
-    words.spacing = 6
-    let stack = NSStackView(views: [icon, words])
-    stack.spacing = 18
+    words.spacing = 3
+    let stack = NSStackView(views: [disc, words])
+    stack.spacing = 14
     stack.translatesAutoresizingMaskIntoConstraints = false
-    let back = NSView()
-    back.wantsLayer = true
-    back.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0.8, blue: 0.1, alpha: 1).cgColor // the same in light and dark
-    back.layer?.cornerRadius = 20
-    back.layer?.masksToBounds = true
-    back.addSubview(stack)
+    let content = NSView()
+    content.addSubview(stack)
     NSLayoutConstraint.activate([
-      stack.topAnchor.constraint(equalTo: back.topAnchor, constant: 20), stack.bottomAnchor.constraint(equalTo: back.bottomAnchor, constant: -20),
-      stack.leadingAnchor.constraint(equalTo: back.leadingAnchor, constant: 24), stack.trailingAnchor.constraint(equalTo: back.trailingAnchor, constant: -26),
+      disc.widthAnchor.constraint(equalToConstant: 44), disc.heightAnchor.constraint(equalToConstant: 44),
+      icon.centerXAnchor.constraint(equalTo: disc.centerXAnchor), icon.centerYAnchor.constraint(equalTo: disc.centerYAnchor),
+      stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 16), stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -16),
+      stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 18), stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
     ])
-    let size = back.fittingSize
+    let size = content.fittingSize
+    let back = Self.material(content, size)
     let mouse = NSEvent.mouseLocation
     guard let screen = NSScreen.screens.first(where: { $0.frame.contains(mouse) }) ?? NSScreen.main else { return }
     let area = screen.visibleFrame
-    let p = NSPanel(contentRect: NSRect(x: area.midX - size.width / 2, y: area.maxY - area.height * 0.2 - size.height, width: size.width, height: size.height),
+    let place = NSRect(x: area.midX - size.width / 2, y: area.maxY - size.height - 12, width: size.width, height: size.height)
+    let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    let p = NSPanel(contentRect: still ? place : place.offsetBy(dx: 0, dy: 40),
                     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
     p.isOpaque = false
     p.backgroundColor = .clear
@@ -59,11 +88,21 @@ final class Banner {
     p.contentView = back
     p.alphaValue = 0
     p.orderFrontRegardless()
-    NSAnimationContext.runAnimationGroup { $0.duration = 0.25; p.animator().alphaValue = 1 }
+    NSAnimationContext.runAnimationGroup {
+      $0.duration = 0.45
+      $0.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.3, 1.0)
+      p.animator().alphaValue = 1
+      p.animator().setFrame(place, display: true)
+    }
     panel = p
     NSAccessibility.post(element: p, notification: .announcementRequested,
                          userInfo: [.announcement: "\(title). \(text)", .priority: NSAccessibilityPriorityLevel.medium.rawValue])
-    let work = DispatchWorkItem { [weak self] in self?.panel?.orderOut(nil); self?.panel = nil }
+    let work = DispatchWorkItem { [weak self] in
+      NSAnimationContext.runAnimationGroup({ $0.duration = 0.3; p.animator().alphaValue = 0 }, completionHandler: {
+        p.orderOut(nil)
+        if self?.panel === p { self?.panel = nil }
+      })
+    }
     hide = work
     DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
   }
@@ -96,9 +135,9 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.button?.toolTip = line
     // Only when AirDrop is what turned it on while this Mac is being driven.
     if new == "on airdrop" && old.hasPrefix("off") {
-      banner.show(t("AWDL is on for AirDrop", "AirDrop을 쓰도록 AWDL을 켰습니다"),
-                  t("The pointer may stutter until a minute after you close AirDrop. Devices can take a few seconds to appear.",
-                    "AirDrop을 닫고 1분이 지날 때까지 커서가 조금 끊길 수 있습니다. 기기가 보이기까지 몇 초 걸릴 수 있습니다."))
+      banner.show(t("AWDL is on for AirDrop", "AirDrop을 위해 AWDL을 켰습니다"),
+                  t("The pointer may stutter for now. AWDL goes off again a minute after you close AirDrop.",
+                    "그동안 커서가 조금 끊길 수 있습니다.\nAirDrop을 닫고 1분이 지나면 자동으로 꺼집니다."))
     }
   }
 

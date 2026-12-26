@@ -21,6 +21,7 @@ final class Banner {
     if #available(macOS 26.0, *) {
       let glass = NSGlassEffectView(frame: frame)
       glass.cornerRadius = 26
+      glass.tintColor = NSColor.windowBackgroundColor.withAlphaComponent(0.8) // readable over anything
       glass.contentView = content
       return glass
     }

@@ -42,7 +42,7 @@ line() {
 }
 
 connected() { # does another device have a connection to this Mac over awdl0?
-  if [ -n "$SOCKETS" ]; then cat "$SOCKETS"; else /usr/sbin/netstat -anW -f inet6; fi |
+  if [ -n "$SOCKETS" ]; then cat "$SOCKETS"; else /usr/sbin/netstat -anlW -f inet6; fi | # -l: whole addresses, with %awdl0
     awk '$5 ~ /%awdl0/ && $6 !~ /WAIT|CLOS/ {f=1} END {exit !f}'
 }
 

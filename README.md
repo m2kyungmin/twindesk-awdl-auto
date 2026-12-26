@@ -48,7 +48,8 @@ To remove it: `sudo ./uninstall.sh`
 
 - A helper runs **as root**, because turning AWDL off needs it. It's one shell script, `awdl-auto`:
   read it first. It runs `ifconfig awdl0 up` or `down`, reads two
-  logs and AWDL's traffic counters, writes a small state file, and sends nothing anywhere.
+  logs, AWDL's traffic counters and the list of open connections, writes a small state file, and sends nothing
+  anywhere.
 - It needs TwinDesk's **Multi-device** mode, whose log says when the pointer crosses.
 - It relies on lines in TwinDesk's and macOS's logs. An update to either can stop it from noticing.
 - While you drive, AirDrop between the two Macs needs AWDL on both: open AirDrop on one and choose "Keep AWDL

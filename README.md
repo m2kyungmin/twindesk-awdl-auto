@@ -11,12 +11,12 @@ the round trip between them jump about once a second, and the pointer and scroll
 only while TwinDesk is driving, on whichever of the two Macs it's installed. Install it on both: either Mac's
 AWDL is enough to slow the pointer.
 
-| | average | over 50 ms |
+| round trip between the two Macs | average | over 50 ms |
 |---|---|---|
-| AWDL on | 16 ms | 9.7% |
-| being driven, AWDL off | 6 ms | 0% |
+| AWDL on, and busy on the Mac I drive from | 33 ms | 21% |
+| AWDL off on both | 11 ms | 2% |
 
-One pair of Macs, one router, a 17-second drive, with the first version, on the driven Mac only. Yours may differ.
+One pair of Macs, one router: two minutes before a drive, then the 80 seconds AWDL was off. Yours may differ.
 
 ## What it does
 
@@ -56,6 +56,8 @@ To remove it: `sudo ./uninstall.sh`
   on for 5 minutes" on the other.
 - Opening AirDrop also wakes AWDL on other Macs nearby. If this isn't installed on the Mac you drive from, that
   can last: mine was still on 17 minutes later, with a round trip of 20 to 35 ms instead of 10 to 13.
+- The moment AWDL goes off can interrupt TwinDesk for an instant. Now and then the pointer jumps back once as it
+  crosses ("stopped answering" in TwinDesk's log); cross again and it stays.
 - An AirDrop window left open for more than 30 minutes no longer keeps AWDL on.
 - The menu bar button only works for the user who installed it.
 - Made and tried on macOS 27.3. `./test.sh` checks the logic with a fake `ifconfig`.
@@ -69,6 +71,7 @@ TwinDesk로 다른 Mac을 조작하는 동안에만 AWDL을 꺼서, Wi-Fi에서 
 - 커서가 다른 Mac으로 넘어가면 두 Mac의 AWDL을 끄고, 돌아온 뒤 1분이 지나면 다시 켭니다.
 - 조작 중에 AirDrop을 열면 그 Mac의 AWDL을 바로 켜고 화면에 안내를 띄웁니다. 닫고 1분이 지나면 다시 끕니다.
 - 커서가 넘어올 때 이미 파일을 주고받는 중이면, 끝날 때까지 끄지 않습니다.
+- AWDL이 꺼지는 순간 커서가 가끔 한 번 되돌아올 수 있습니다. 다시 넘기면 됩니다.
 - 조작하는 Mac에서는 AWDL로 연결된 기기가 있어도 끄지 않습니다. iPad를 보조 화면(Sidecar)으로 쓸 때를 위한
   것이며, 아직 iPad로 시험하지는 않았습니다.
 - 조작 중에 두 Mac끼리 AirDrop을 쓰려면 한쪽에서 AirDrop을 열고, 다른 쪽에서는 «5분 동안 AWDL 켜 두기»를 누르세요.

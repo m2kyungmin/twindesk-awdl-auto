@@ -22,7 +22,7 @@ One pair of Macs, one router, a 17-second drive, with the first version. Yours m
 - The other computer's pointer arrives: AWDL goes off. It's back a minute after the pointer leaves.
 - You open AirDrop on the driven Mac, or a share menu that looks for AirDrop devices: AWDL comes back
   at once and a note on screen says so. It goes off again a minute after you close it.
-- Something is moving over AWDL, such as a file arriving: it waits.
+- Something is already moving over AWDL when the pointer arrives, such as a file: it waits.
 - The menu bar icon shows the state and can keep AWDL on for five minutes. Use that before someone
   sends **to** this Mac: while AWDL is off, their device can't see it, and this Mac can't tell.
 
@@ -44,9 +44,12 @@ To remove it: `sudo ./uninstall.sh`
 ## Good to know
 
 - A helper runs **as root**, because turning AWDL off needs it. It's one shell script, `awdl-auto`:
-  read it first. It runs `ifconfig awdl0 up` or `down`, reads two logs, and has no network access of its own.
+  read it first. It runs `ifconfig awdl0 up` or `down`, reads two
+  logs and AWDL's traffic counters, writes a small state file, and sends nothing anywhere.
 - It needs TwinDesk's **Multi-device** mode, whose log says when the pointer crosses.
 - It relies on lines in TwinDesk's and macOS's logs. An update to either can stop it from noticing.
+- An AirDrop window left open for more than 30 minutes no longer keeps AWDL on.
+- The menu bar button only works for the user who installed it.
 - Made and tried on macOS 27.3. `./test.sh` checks the logic with a fake `ifconfig`.
 - Its own log is `/var/log/awdl-auto.log`.
 
@@ -57,7 +60,7 @@ TwinDesk로 다른 컴퓨터에서 이 Mac을 조작하는 동안에만 AWDL을 
 
 - 커서가 넘어오면 AWDL을 끄고, 돌아간 뒤 1분이 지나면 다시 켭니다.
 - 조작 중에 AirDrop을 열면 바로 켜고 화면에 안내를 띄웁니다. 닫고 1분이 지나면 다시 끕니다.
-- 파일을 주고받는 중에는 끄지 않습니다.
+- 커서가 넘어올 때 이미 파일을 주고받는 중이면, 끝날 때까지 끄지 않습니다.
 - 다른 기기에서 이 Mac**으로** 보낼 때는 이 Mac이 알아챌 수 없습니다. 메뉴 막대 아이콘에서
   «5분 동안 AWDL 켜 두기»를 먼저 누르세요.
 

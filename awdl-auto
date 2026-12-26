@@ -1,15 +1,17 @@
 #!/bin/bash
-# Turns AWDL off while another computer drives this Mac with TwinDesk, and back on when it's needed.
+# Turns AWDL off while TwinDesk drives this Mac or drives another from it, and back on when it's needed.
+# Either Mac's AWDL makes the pointer stutter, so it's meant to run on both.
 # Runs as root (launchd). Usage: awdl-auto <TwinDesk.log> <keep-on file> [delay seconds, default 60]
 #
-#   off      TwinDesk's log says "[kvm] ... -> driven", nobody uses AirDrop and nothing is moving on awdl0
+#   off      TwinDesk's log says "[kvm] ... -> driven" or "-> driving", nobody uses AirDrop, nothing is moving
+#            on awdl0 and, when driving, no device is connected over it (an iPad used as a display)
 #   on again DELAY seconds after the pointer went home, or at once when AirDrop is opened or the menu
 #            bar app asks (it touches the keep-on file: only its modification time is read)
 LOG="$1"; KEEP="$2"; DELAY="${3:-60}"
 IFCONFIG="${IFCONFIG:-/sbin/ifconfig}"; APP="${APP:-TwinDesk}"; TICK="${TICK:-5}"
 STATE="${STATE:-/var/run/awdl-auto.state}"; KEEP_FOR="${KEEP_FOR:-300}"; BUSY="${BUSY:-50000}"
 AIRDROP_MAX="${AIRDROP_MAX:-1800}"
-off=0; driven=0; homeat=0; airdrop=0; airdropat=0; hold=0; srcpid=; last=; bytes=; busy=0
+off=0; away=0; role=driven; homeat=0; airdrop=0; airdropat=0; hold=0; srcpid=; last=
 
 say() { echo "$(date '+%F %T') $*"; }
 now() { date +%s; }
@@ -33,39 +35,49 @@ line() {
   case "$1" in
     *"[com.apple.sharing:AirDropNW] AirDrop browse start handler called") airdrop=1; airdropat=$(now) ;;
     *"[com.apple.sharing:AirDropNW] AirDrop browse stop handler called") [ $airdrop = 1 ] && { airdrop=0; hold=$(( $(now) + DELAY )); } ;;
-    *"[kvm] "*" -> driven"*) driven=1 ;;
-    *"[kvm] "*" -> "*) [ $driven = 1 ] && { driven=0; homeat=$(now); } ;;
+    *"[kvm] "*" -> driven"*) away=1; role=driven ;;
+    *"[kvm] "*" -> driving"*) away=1; role=driving ;;
+    *"[kvm] "*" -> "*) [ $away = 1 ] && { away=0; homeat=$(now); } ;;
   esac
 }
 
-traffic() { # is something moving on awdl0 (an AirDrop on its way)?
-  local b; b=$(count); busy=0
-  [ -n "$bytes" ] && [ -n "$b" ] && [ $(( b - bytes )) -gt "$BUSY" ] && busy=1
-  bytes=$b
+connected() { # does another device have a connection to this Mac over awdl0?
+  if [ -n "$SOCKETS" ]; then cat "$SOCKETS"; else /usr/sbin/netstat -anW -f inet6; fi |
+    awk '$5 ~ /%awdl0/ && $6 !~ /WAIT|CLOS/ {f=1} END {exit !f}'
+}
+
+in_use() { # is something moving on awdl0 (an AirDrop on its way), or an iPad connected over it?
+  local a b; a=$(count); sleep 1; b=$(count)
+  [ -n "$a" ] && [ -n "$b" ] && [ $(( b - a )) -gt "$BUSY" ] && return 0
+  [ $role = driving ] && connected
 }
 
 why() { # sets reason: why AWDL has to be on now, empty when it may be off
   local t keep=0; t=$(now); reason=
   [ -f "$KEEP" ] && [ ! -L "$KEEP" ] && keep=$(/usr/bin/stat -f %m "$KEEP" 2>/dev/null || echo 0)
-  if [ $driven = 1 ] && ! pgrep -x "$APP" >/dev/null; then driven=0; homeat=0; fi
+  if [ $away = 1 ] && ! pgrep -x "$APP" >/dev/null; then away=0; homeat=0; fi
   if [ $airdrop = 1 ] && [ $(( t - airdropat )) -ge "$AIRDROP_MAX" ]; then airdrop=0; fi
   if [ $airdrop = 1 ]; then reason=airdrop
   elif [ $t -lt $hold ]; then reason=airdrop
   elif [ $t -ge $keep ] && [ $t -lt $(( keep + KEEP_FOR )) ]; then reason=asked
-  elif [ $driven = 0 ] && { [ $off = 0 ] || [ $t -ge $(( homeat + DELAY )) ]; }; then reason=home
+  elif [ $away = 0 ] && { [ $off = 0 ] || [ $t -ge $(( homeat + DELAY )) ]; }; then reason=home
   fi
 }
 
 update() {
   why
   if [ -n "$reason" ]; then
-    if [ $off = 1 ]; then "$IFCONFIG" awdl0 up && { off=0; bytes=; say "on ($reason)"; }; fi
-    if [ $driven = 1 ] || [ $reason != airdrop ]; then status "on $reason"; else status "on home"; fi
-  elif [ $off = 0 ]; then
-    bytes=$(count); sleep 1; traffic
-    if [ $busy = 1 ]; then status "on transfer"
-    elif "$IFCONFIG" awdl0 down; then off=1; say "off"; status "off driven"; fi
-  elif is_up; then "$IFCONFIG" awdl0 down && say "off (macOS had turned it on)"
+    if [ $off = 1 ]; then "$IFCONFIG" awdl0 up && { off=0; say "on ($reason)"; }; fi
+    if [ $away = 1 ] || [ $reason != airdrop ]; then status "on $reason"; else status "on home"; fi
+  elif [ $off = 0 ] || is_up; then
+    if in_use; then
+      [ $off = 1 ] && { off=0; say "on (macOS turned it on, and it's in use)"; }
+      status "on transfer"
+    elif "$IFCONFIG" awdl0 down; then
+      if [ $off = 1 ]; then say "off (macOS had turned it on)"; else say "off"; fi
+      off=1; status "off $role"
+    fi
+  else status "off $role"
   fi
 }
 

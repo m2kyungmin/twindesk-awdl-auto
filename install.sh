@@ -1,5 +1,5 @@
 #!/bin/bash
-# On the Mac that is being driven:  ./build.sh && sudo ./install.sh
+# On each of the two Macs:  ./build.sh && sudo ./install.sh
 set -e
 cd "$(dirname "$0")"
 [ "$(id -u)" = 0 ] && [ -n "$SUDO_USER" ] && [ "$SUDO_USER" != root ] || { echo "Run it as: sudo ./install.sh"; exit 1; }

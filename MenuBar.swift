@@ -139,7 +139,7 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let name = new.isEmpty ? "exclamationmark.triangle" : off ? "wifi.slash" : "antenna.radiowaves.left.and.right"
     item.button?.image = NSImage(systemSymbolName: name, accessibilityDescription: line)
     item.button?.toolTip = line
-    // Only when AirDrop is what turned it on while this Mac is being driven.
+    // Only when AirDrop is what turned it on while TwinDesk is driving.
     if new == "on airdrop" && old.hasPrefix("off") {
       banner.show(t("AWDL is on for AirDrop", "AirDrop을 위해 AWDL을 켰습니다"),
                   t("The pointer may stutter for now. AWDL goes off again a minute after you close AirDrop.",
@@ -151,9 +151,10 @@ final class App: NSObject, NSApplicationDelegate, NSMenuDelegate {
     switch state {
     case "": return t("The helper isn't running", "도우미가 실행 중이 아닙니다")
     case "off driven": return t("AWDL is off: this Mac is being driven", "AWDL 꺼짐: 다른 컴퓨터가 조작 중")
+    case "off driving": return t("AWDL is off: you're driving another computer", "AWDL 꺼짐: 다른 컴퓨터를 조작 중")
     case "on airdrop": return t("AWDL is on: AirDrop is in use", "AWDL 켜짐: AirDrop 사용 중")
     case "on asked": return t("AWDL is on: you asked for it", "AWDL 켜짐: 직접 켬")
-    case "on transfer": return t("AWDL is on: a transfer is running", "AWDL 켜짐: 전송 중")
+    case "on transfer": return t("AWDL is on: a device is using it", "AWDL 켜짐: 다른 기기가 사용 중")
     default: return t("AWDL is on", "AWDL 켜짐")
     }
   }
